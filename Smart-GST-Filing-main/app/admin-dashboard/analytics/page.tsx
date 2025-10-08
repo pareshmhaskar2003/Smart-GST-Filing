@@ -5,6 +5,14 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Badge } from "@/components/ui/badge"
+import { Skeleton } from "@/components/ui/skeleton"
+import { 
+  AsyncAreaChart, 
+  AsyncLineChart, 
+  AsyncBarChart, 
+  AsyncPieChart,
+  PerformantChartContainer 
+} from "@/components/ui/async-chart"
 import {
   BarChart,
   Bar,
@@ -22,8 +30,19 @@ import {
   Area,
 } from "recharts"
 import { BarChart3, Download, TrendingUp, Users, FileText, DollarSign, Calendar, MapPin } from "lucide-react"
-import { useState } from "react"
+import { useState, Suspense, useMemo } from "react"
 import { toast } from "@/hooks/use-toast"
+import { 
+  useProgressiveDataLoading, 
+  useIntersectionObserver,
+  useChartData,
+  useChartPerformance
+} from "@/hooks/use-chart-performance"
+import { 
+  PerformanceProvider, 
+  PerformanceDashboard, 
+  PerformanceWrapper 
+} from "@/components/ui/performance-monitor"
 
 const monthlySignups = [
   { month: "Jan", signups: 1234, active: 1100 },
@@ -81,6 +100,7 @@ const revenueData = [
 
 export default function AdminAnalyticsPage() {
   const [dateRange, setDateRange] = useState("12months")
+  const [showPerformance, setShowPerformance] = useState(false)
 
   const handleExportReport = (reportType: string) => {
     toast({
@@ -89,9 +109,16 @@ export default function AdminAnalyticsPage() {
     })
   }
 
+  // Memoize chart data to prevent unnecessary re-renders
+  const memoizedMonthlySignups = useMemo(() => monthlySignups, [])
+  const memoizedFilingTrends = useMemo(() => filingTrends, [])
+  const memoizedUsersByState = useMemo(() => usersByState, [])
+  const memoizedRevenueData = useMemo(() => revenueData, [])
+
   return (
     <AdminLayout>
-      <div className="space-y-6">
+      <PerformanceProvider>
+        <div className="space-y-6">
         {/* Header */}
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
@@ -175,7 +202,7 @@ export default function AdminAnalyticsPage() {
           </Card>
         </div>
 
-        {/* Charts Row 1 */}
+        {/* Charts Row 1 - Optimized with lazy loading */}
         <div className="grid lg:grid-cols-2 gap-6">
           <Card>
             <CardHeader>
@@ -191,30 +218,36 @@ export default function AdminAnalyticsPage() {
               </div>
             </CardHeader>
             <CardContent>
-              <ResponsiveContainer width="100%" height={300}>
-                <AreaChart data={monthlySignups}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="month" />
-                  <YAxis />
-                  <Tooltip />
-                  <Area
-                    type="monotone"
-                    dataKey="signups"
-                    stackId="1"
-                    stroke="#8884d8"
-                    fill="#8884d8"
-                    name="New Signups"
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="active"
-                    stackId="2"
-                    stroke="#82ca9d"
-                    fill="#82ca9d"
-                    name="Active Users"
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
+              <PerformanceWrapper name="UserGrowthChart" trackDataSize={memoizedMonthlySignups.length}>
+                <PerformantChartContainer priority="high">
+                  <AsyncAreaChart 
+                    data={memoizedMonthlySignups} 
+                    height={300}
+                    enableVirtualization={memoizedMonthlySignups.length > 50}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="month" />
+                    <YAxis />
+                    <Tooltip />
+                    <Area
+                      type="monotone"
+                      dataKey="signups"
+                      stackId="1"
+                      stroke="#8884d8"
+                      fill="#8884d8"
+                      name="New Signups"
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="active"
+                      stackId="2"
+                      stroke="#82ca9d"
+                      fill="#82ca9d"
+                      name="Active Users"
+                    />
+                  </AsyncAreaChart>
+                </PerformantChartContainer>
+              </PerformanceWrapper>
             </CardContent>
           </Card>
 
@@ -232,22 +265,28 @@ export default function AdminAnalyticsPage() {
               </div>
             </CardHeader>
             <CardContent>
-              <ResponsiveContainer width="100%" height={300}>
-                <LineChart data={filingTrends}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="month" />
-                  <YAxis />
-                  <Tooltip />
-                  <Line type="monotone" dataKey="gstr1" stroke="#8884d8" name="GSTR-1" />
-                  <Line type="monotone" dataKey="gstr3b" stroke="#82ca9d" name="GSTR-3B" />
-                  <Line type="monotone" dataKey="gstr9" stroke="#ffc658" name="GSTR-9" />
-                </LineChart>
-              </ResponsiveContainer>
+              <PerformanceWrapper name="FilingTrendsChart" trackDataSize={memoizedFilingTrends.length}>
+                <PerformantChartContainer priority="high">
+                  <AsyncLineChart 
+                    data={memoizedFilingTrends} 
+                    height={300}
+                    enableVirtualization={memoizedFilingTrends.length > 50}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="month" />
+                    <YAxis />
+                    <Tooltip />
+                    <Line type="monotone" dataKey="gstr1" stroke="#8884d8" name="GSTR-1" />
+                    <Line type="monotone" dataKey="gstr3b" stroke="#82ca9d" name="GSTR-3B" />
+                    <Line type="monotone" dataKey="gstr9" stroke="#ffc658" name="GSTR-9" />
+                  </AsyncLineChart>
+                </PerformantChartContainer>
+              </PerformanceWrapper>
             </CardContent>
           </Card>
         </div>
 
-        {/* Charts Row 2 */}
+        {/* Charts Row 2 - Optimized with deferred loading */}
         <div className="grid lg:grid-cols-2 gap-6">
           <Card>
             <CardHeader>
@@ -263,14 +302,16 @@ export default function AdminAnalyticsPage() {
               </div>
             </CardHeader>
             <CardContent>
-              <ResponsiveContainer width="100%" height={300}>
-                <PieChart>
+              <PerformantChartContainer priority="medium">
+                <AsyncPieChart 
+                  data={usersByState} 
+                  height={300}
+                >
                   <Pie
-                    data={usersByState}
                     cx="50%"
                     cy="50%"
                     labelLine={false}
-                    label={({ state, percent }) => `${state} ${(percent * 100).toFixed(0)}%`}
+                    label={({ state, percent }) => `${state} ${((percent || 0) * 100).toFixed(0)}%`}
                     outerRadius={80}
                     fill="#8884d8"
                     dataKey="users"
@@ -280,8 +321,8 @@ export default function AdminAnalyticsPage() {
                     ))}
                   </Pie>
                   <Tooltip />
-                </PieChart>
-              </ResponsiveContainer>
+                </AsyncPieChart>
+              </PerformantChartContainer>
             </CardContent>
           </Card>
 
@@ -299,8 +340,12 @@ export default function AdminAnalyticsPage() {
               </div>
             </CardHeader>
             <CardContent>
-              <ResponsiveContainer width="100%" height={300}>
-                <BarChart data={revenueData}>
+              <PerformantChartContainer priority="medium">
+                <AsyncBarChart 
+                  data={revenueData} 
+                  height={300}
+                  enableVirtualization={revenueData.length > 50}
+                >
                   <CartesianGrid strokeDasharray="3 3" />
                   <XAxis dataKey="month" />
                   <YAxis yAxisId="left" />
@@ -308,8 +353,8 @@ export default function AdminAnalyticsPage() {
                   <Tooltip />
                   <Bar yAxisId="left" dataKey="revenue" fill="#8884d8" name="Revenue (₹)" />
                   <Bar yAxisId="right" dataKey="subscriptions" fill="#82ca9d" name="Subscriptions" />
-                </BarChart>
-              </ResponsiveContainer>
+                </AsyncBarChart>
+              </PerformantChartContainer>
             </CardContent>
           </Card>
         </div>
@@ -383,7 +428,14 @@ export default function AdminAnalyticsPage() {
             </CardContent>
           </Card>
         </div>
+        
+        {/* Performance Monitor */}
+        <PerformanceDashboard 
+          isVisible={showPerformance} 
+          onToggle={() => setShowPerformance(!showPerformance)} 
+        />
       </div>
+      </PerformanceProvider>
     </AdminLayout>
   )
 }
