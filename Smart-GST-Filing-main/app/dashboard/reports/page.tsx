@@ -1,15 +1,23 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, Suspense, useMemo } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
+import { PerformantChartContainer } from "@/components/ui/async-chart"
 import {
   FileText, BarChart3, Download, Search, Filter, Mail, Printer,
   TrendingUp, TrendingDown, DollarSign, ShieldCheck, Eye, ChartPie, LineChart, File, ArrowRight
 } from "lucide-react"
+import { 
+  useProgressiveDataLoading, 
+  useIntersectionObserver,
+  useChartPerformance
+} from "@/hooks/use-chart-performance"
+import { OptimizedBarChart, OptimizedPieChart } from "@/components/ui/optimized-charts"
 
 type RecentReport = {
   id: string
@@ -97,6 +105,16 @@ export default function SimpleReportsPage() {
   const sales = [500000, 680000, 610000, 550000, 480000]
   const profit = [82000, 91000, 88000, 82500, 83000]
   const target = [600000, 650000, 600000, 580000, 520000]
+
+  // Prepare optimized chart data
+  const chartData = useMemo(() => 
+    months.map((month, i) => ({
+      month,
+      sales: sales[i],
+      profit: profit[i],
+      target: target[i]
+    })), [months, sales, profit, target]
+  )
 
   const [barHover, setBarHover] = useState<number | null>(null)
 
@@ -217,137 +235,49 @@ export default function SimpleReportsPage() {
           </CardContent>
         </Card>
 
-        {/* Charts Row (interactive) */}
+        {/* Charts Row - Optimized with lazy loading */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Sales & Profit Trend (interactive) */}
-          <Card className="bg-white/90 border-0 shadow-lg rounded-2xl">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-lg text-gray-900 flex items-center gap-2">
-                <LineChart className="w-5 h-5 text-blue-600" /> Sales & Profit Trend
-              </CardTitle>
-              <p className="text-xs text-gray-500">Monthly sales and profit analysis</p>
-            </CardHeader>
-            <CardContent>
-              <div className="relative">
-                {/* simple y-axis labels look (cosmetic) */}
-                <div className="absolute left-0 top-0 bottom-0 w-10 text-[10px] text-gray-400 flex flex-col justify-between py-2">
-                  <span>00000</span>
-                  <span>50000</span>
-                  <span>100000</span>
-                  <span>150000</span>
+          {/* Sales & Profit Trend - Optimized */}
+          <Suspense fallback={
+            <Card className="bg-white/90 border-0 shadow-lg rounded-2xl">
+              <CardHeader className="pb-2">
+                <div className="flex items-center gap-2">
+                  <Skeleton className="w-5 h-5" />
+                  <Skeleton className="h-6 w-40" />
                 </div>
+                <Skeleton className="h-4 w-48 mt-1" />
+              </CardHeader>
+              <CardContent>
+                <Skeleton className="w-full h-56" />
+              </CardContent>
+            </Card>
+          }>
+            <OptimizedBarChart 
+              data={chartData}
+              className="transition-all duration-300 hover:shadow-xl"
+            />
+          </Suspense>
 
-                <div className="ml-10 h-56 grid grid-cols-5 items-end gap-6">
-                  {months.map((m, i) => {
-                    const salesPct = Math.min(1, sales[i] / Math.max(...sales))
-                    const profitPct = Math.min(1, profit[i] / Math.max(...profit))
-                    const targetPct = Math.min(1, target[i] / Math.max(...target))
-                    return (
-                      <div
-                        key={m}
-                        className="relative space-y-1"
-                        onMouseEnter={() => setBarHover(i)}
-                        onMouseLeave={() => setBarHover(null)}
-                      >
-                        <div className="h-40 w-full bg-gray-100 rounded-md flex items-end p-1 gap-1">
-                          {/* sales bar */}
-                          <div className="w-1/3 bg-blue-500 rounded" style={{ height: `${salesPct * 100}%` }} />
-                          {/* profit bar */}
-                          <div className="w-1/3 bg-emerald-500 rounded" style={{ height: `${profitPct * 100}%` }} />
-                          {/* target bar */}
-                          <div className="w-1/3 bg-gray-400/70 rounded" style={{ height: `${targetPct * 100}%` }} />
-                        </div>
-                        <p className="text-xs text-center text-gray-600">{m}</p>
-
-                        {/* Tooltip */}
-                        {barHover === i && (
-                          <div className="absolute -top-2 left-1/2 -translate-x-1/2 -translate-y-full bg-white border border-gray-200 shadow-lg rounded-md px-3 py-2 text-xs">
-                            <div className="font-semibold text-gray-900">{m}</div>
-                            <div className="text-emerald-600">Profit : {profit[i].toLocaleString()}</div>
-                            <div className="text-blue-600">Sales : {sales[i].toLocaleString()}</div>
-                          </div>
-                        )}
-                      </div>
-                    )
-                  })}
+          {/* GST Collection Breakdown - Optimized */}
+          <Suspense fallback={
+            <Card className="bg-white/90 border-0 shadow-lg rounded-2xl">
+              <CardHeader className="pb-2">
+                <div className="flex items-center gap-2">
+                  <Skeleton className="w-5 h-5" />
+                  <Skeleton className="h-6 w-48" />
                 </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* GST Collection Breakdown (interactive pie) */}
-          <Card className="bg-white/90 border-0 shadow-lg rounded-2xl">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-lg text-gray-900 flex items-center gap-2">
-                <ChartPie className="w-5 h-5 text-indigo-600" /> GST Collection Breakdown
-              </CardTitle>
-              <p className="text-xs text-gray-500">Tax collection by type</p>
-            </CardHeader>
-            <CardContent>
-              <div className="relative flex items-center justify-center h-56">
-                <svg
-                  width="260"
-                  height="220"
-                  viewBox="0 0 260 220"
-                  onMouseLeave={() => setPieTooltip({ show: false, x: 0, y: 0, text: "" })}
-                  className="overflow-visible"
-                >
-                  {/* Draw slices */}
-                  {(() => {
-                    let startAngle = -Math.PI / 2 // start at top
-                    const cx = 130, cy = 110, r = 70
-                    return pieData.map((d, idx) => {
-                      const angle = (d.value / totalPie) * Math.PI * 2
-                      const endAngle = startAngle + angle
-                      const largeArc = angle > Math.PI ? 1 : 0
-                      const x1 = cx + r * Math.cos(startAngle)
-                      const y1 = cy + r * Math.sin(startAngle)
-                      const x2 = cx + r * Math.cos(endAngle)
-                      const y2 = cy + r * Math.sin(endAngle)
-
-                      const path = `M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${largeArc} 1 ${x2} ${y2} Z`
-                      const mid = startAngle + angle / 2
-                      const lx = cx + (r + 16) * Math.cos(mid)
-                      const ly = cy + (r + 16) * Math.sin(mid)
-
-                      const thisStart = startAngle
-                      startAngle = endAngle
-
-                      return (
-                        <g key={idx}>
-                          <path
-                            d={path}
-                            fill={d.color}
-                            className="cursor-pointer"
-                            onMouseMove={(e) => {
-                              const { offsetX, offsetY } = e.nativeEvent as any
-                              setPieTooltip({ show: true, x: offsetX + 12, y: offsetY - 12, text: `${d.label}: ${d.value}%` })
-                            }}
-                          />
-                          {/* percentage labels around the pie, matching screenshot */}
-                          <text x={lx} y={ly} fontSize="11" textAnchor="middle" alignmentBaseline="middle" fill={d.color}>
-                            {idx} {d.value}%
-                          </text>
-                        </g>
-                      )
-                    })
-                  })()}
-                  {/* inner circle to create donut look (optional) */}
-                  <circle cx="130" cy="110" r="35" fill="white"></circle>
-                </svg>
-
-                {/* Tooltip */}
-                {pieTooltip.show && (
-                  <div
-                    className="pointer-events-none absolute bg-white border border-gray-200 text-xs rounded-md shadow px-2 py-1"
-                    style={{ left: pieTooltip.x, top: pieTooltip.y }}
-                  >
-                    {pieTooltip.text}
-                  </div>
-                )}
-              </div>
-            </CardContent>
-          </Card>
+                <Skeleton className="h-4 w-36 mt-1" />
+              </CardHeader>
+              <CardContent>
+                <Skeleton className="w-full h-56" />
+              </CardContent>
+            </Card>
+          }>
+            <OptimizedPieChart 
+              data={pieData}
+              className="transition-all duration-300 hover:shadow-xl"
+            />
+          </Suspense>
         </div>
 
         {/* Customer Ledger Summary */}
