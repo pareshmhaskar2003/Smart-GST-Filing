@@ -217,12 +217,23 @@ html {
   }
 }
 
-/* Animation classes */
+/* Performance Optimization Animation classes */
 .animate-fade-in {
   animation: fadeIn 0.5s ease-in-out;
 }
 
 @keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes animate-in {
   from {
     opacity: 0;
     transform: translateY(10px);
@@ -231,6 +242,44 @@ html {
     opacity: 1;
     transform: translateY(0);
   }
+}
+
+.animate-in {
+  animation: animate-in 0.3s ease-out;
+}
+
+.fade-in {
+  animation: fadeIn 0.5s ease-out;
+}
+
+.slide-in-from-bottom-2 {
+  animation: animate-in 0.3s ease-out;
+}
+
+/* Chart performance optimizations */
+.chart-loading {
+  animation: pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+.chart-error {
+  background-color: #fee2e2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+
+.chart-success {
+  background-color: #f0fdf4;
+  border-color: #bbf7d0;
+  color: #166534;
 }
 
 .animate-slide-up {

@@ -1,15 +1,24 @@
 "use client"
 
 import { useEffect, useState, useMemo, useCallback } from "react"
+import { useState, useMemo, useCallback, Suspense } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
+import { PerformantChartContainer } from "@/components/ui/async-chart"
 import {
   FileText, BarChart3, Download, Search, Filter, Mail, Printer,
   TrendingUp, TrendingDown, DollarSign, ShieldCheck, Eye, ChartPie, LineChart, File, ArrowRight
 } from "lucide-react"
+import { 
+  useProgressiveDataLoading, 
+  useIntersectionObserver,
+  useChartPerformance
+} from "@/hooks/use-chart-performance"
+import { OptimizedBarChart, OptimizedPieChart } from "@/components/ui/optimized-charts"
 
 type RecentReport = {
   id: string
@@ -279,6 +288,29 @@ export default function SimpleReportsPage() {
   }, [gstData]);
   
   const totalPie = pieData.reduce((s, d) => s + d.value, 0);
+  // Prepare optimized chart data
+  const chartData = useMemo(() => 
+    months.map((month, i) => ({
+      month,
+      sales: sales[i],
+      profit: profit[i],
+      target: target[i]
+    })), [months, sales, profit, target]
+  )
+
+  const [barHover, setBarHover] = useState<number | null>(null)
+
+  type Slice = { label: string; value: number; color: string }
+  const pieData: Slice[] = [
+    { label: "IGST", value: 38, color: "#3b82f6" },   // blue
+    { label: "SGST", value: 38, color: "#22c55e" },   // emerald
+    { label: "CGST", value: 21, color: "#f59e0b" },   // amber
+    { label: "CESS", value: 4,  color: "#06b6d4" },   // cyan
+  ]
+  const totalPie = pieData.reduce((s, d) => s + d.value, 0)
+  const [pieTooltip, setPieTooltip] = useState<{ show: boolean; x: number; y: number; text: string }>(
+    { show: false, x: 0, y: 0, text: "" }
+  )
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50">
@@ -470,25 +502,28 @@ export default function SimpleReportsPage() {
           </CardContent>
         </Card>
 
-        {/* Charts Row (interactive) */}
+        {/* Charts Row - Optimized with lazy loading */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Sales & Profit Trend (interactive) */}
-          <Card className="bg-white/90 border-0 shadow-lg rounded-2xl">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-lg text-gray-900 flex items-center gap-2">
-                <LineChart className="w-5 h-5 text-blue-600" /> Sales & Profit Trend
-              </CardTitle>
-              <p className="text-xs text-gray-500">Monthly sales and profit analysis</p>
-            </CardHeader>
-            <CardContent>
-              <div className="relative">
-                {/* simple y-axis labels look (cosmetic) */}
-                <div className="absolute left-0 top-0 bottom-0 w-10 text-[10px] text-gray-400 flex flex-col justify-between py-2">
-                  <span>00000</span>
-                  <span>50000</span>
-                  <span>100000</span>
-                  <span>150000</span>
+          {/* Sales & Profit Trend - Optimized */}
+          <Suspense fallback={
+            <Card className="bg-white/90 border-0 shadow-lg rounded-2xl">
+              <CardHeader className="pb-2">
+                <div className="flex items-center gap-2">
+                  <Skeleton className="w-5 h-5" />
+                  <Skeleton className="h-6 w-40" />
                 </div>
+                <Skeleton className="h-4 w-48 mt-1" />
+              </CardHeader>
+              <CardContent>
+                <Skeleton className="w-full h-56" />
+              </CardContent>
+            </Card>
+          }>
+            <OptimizedBarChart 
+              data={chartData}
+              className="transition-all duration-300 hover:shadow-xl"
+            />
+          </Suspense>
 
                 <div className={`ml-10 h-56 grid items-end gap-6 ${salesData.length === 0 ? 'grid-cols-1' : `grid-cols-${Math.min(salesData.length, 5)}`}`}>
                   {salesData.length === 0 ? (
@@ -630,6 +665,26 @@ export default function SimpleReportsPage() {
               </div>
             </CardContent>
           </Card>
+          {/* GST Collection Breakdown - Optimized */}
+          <Suspense fallback={
+            <Card className="bg-white/90 border-0 shadow-lg rounded-2xl">
+              <CardHeader className="pb-2">
+                <div className="flex items-center gap-2">
+                  <Skeleton className="w-5 h-5" />
+                  <Skeleton className="h-6 w-48" />
+                </div>
+                <Skeleton className="h-4 w-36 mt-1" />
+              </CardHeader>
+              <CardContent>
+                <Skeleton className="w-full h-56" />
+              </CardContent>
+            </Card>
+          }>
+            <OptimizedPieChart 
+              data={pieData}
+              className="transition-all duration-300 hover:shadow-xl"
+            />
+          </Suspense>
         </div>
 
         {/* Customer Ledger Summary */}
