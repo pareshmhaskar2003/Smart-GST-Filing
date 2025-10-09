@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useState, Suspense, useMemo } from "react"
+import { useEffect, useState, useMemo, useCallback } from "react"
+import { useState, useMemo, useCallback, Suspense } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -27,6 +28,145 @@ type RecentReport = {
   size: string
 }
 
+type SalesData = {
+  month: string
+  sales: number
+  profit: number
+  target: number
+  date: string
+}
+
+type LedgerRow = {
+  party: string
+  opening: number
+  sales: number
+  received: number
+  closing: number
+  status: string
+}
+
+type MetricData = {
+  title: string
+  value: string
+  change: string
+  icon: any
+  color: string
+  rawValue: number
+}
+
+// Reactive data hook for reports
+function useReportsData(reportType: string, fromDate: string, toDate: string, party: string) {
+  // Base data that would typically come from API
+  const rawData = useMemo(() => ({
+    salesData: [
+      { month: "Aug", sales: 500000, profit: 82000, target: 600000, date: "2024-08-01" },
+      { month: "Sep", sales: 680000, profit: 91000, target: 650000, date: "2024-09-01" },
+      { month: "Oct", sales: 610000, profit: 88000, target: 600000, date: "2024-10-01" },
+      { month: "Nov", sales: 550000, profit: 82500, target: 580000, date: "2024-11-01" },
+      { month: "Dec", sales: 480000, profit: 83000, target: 520000, date: "2024-12-01" },
+    ] as SalesData[],
+    ledgerData: [
+      { party: "ABC Enterprises", opening: 25000, sales: 125000, received: 100000, closing: 50000, status: "Outstanding" },
+      { party: "XYZ Corporation", opening: 15000, sales: 85000, received: 90000, closing: 10000, status: "Outstanding" },
+      { party: "PQR Industries", opening: 30000, sales: 95000, received: 80000, closing: 45000, status: "Outstanding" },
+      { party: "DEF Ltd", opening: 20000, sales: 75000, received: 65000, closing: 30000, status: "Outstanding" },
+      { party: "GHI Corp", opening: 10000, sales: 55000, received: 50000, closing: 15000, status: "Outstanding" },
+    ] as LedgerRow[],
+    gstData: [
+      { label: "IGST", value: 38, color: "#3b82f6", amount: 45600 },
+      { label: "SGST", value: 38, color: "#22c55e", amount: 45600 },
+      { label: "CGST", value: 21, color: "#f59e0b", amount: 25200 },
+      { label: "CESS", value: 4, color: "#06b6d4", amount: 4800 },
+    ],
+  }), []);
+
+  // Filter data based on selected filters
+  const filteredData = useMemo(() => {
+    const startDate = new Date(fromDate);
+    const endDate = new Date(toDate);
+
+    // Filter sales data by date range
+    const filteredSales = rawData.salesData.filter(item => {
+      const itemDate = new Date(item.date);
+      return itemDate >= startDate && itemDate <= endDate;
+    });
+
+    // Filter ledger data by party
+    const filteredLedger = party === "all" 
+      ? rawData.ledgerData 
+      : rawData.ledgerData.filter(item => 
+          item.party.toLowerCase().includes(party.toLowerCase()) ||
+          party === "abc" && item.party.includes("ABC") ||
+          party === "xyz" && item.party.includes("XYZ") ||
+          party === "pqr" && item.party.includes("PQR")
+        );
+
+    return {
+      salesData: filteredSales,
+      ledgerData: filteredLedger,
+      gstData: rawData.gstData, // GST data doesn't change much with filters in this demo
+    };
+  }, [rawData, fromDate, toDate, party]);
+
+  // Calculate metrics based on filtered data
+  const metrics = useMemo(() => {
+    const totalSales = filteredData.salesData.reduce((sum, item) => sum + item.sales, 0);
+    const totalProfit = filteredData.salesData.reduce((sum, item) => sum + item.profit, 0);
+    const totalGST = filteredData.gstData.reduce((sum, item) => sum + item.amount, 0);
+    const totalTarget = filteredData.salesData.reduce((sum, item) => sum + item.target, 0);
+    
+    // Calculate percentage changes (simplified)
+    const salesChange = filteredData.salesData.length > 1 
+      ? ((filteredData.salesData[filteredData.salesData.length - 1]?.sales || 0) / 
+         (filteredData.salesData[0]?.sales || 1) - 1) * 100 
+      : 0;
+
+    const profitMargin = totalSales > 0 ? (totalProfit / totalSales) * 100 : 0;
+
+    return [
+      { 
+        title: "Total Sales", 
+        value: `₹${totalSales.toLocaleString()}`, 
+        change: `${salesChange >= 0 ? '+' : ''}${salesChange.toFixed(1)}% from last period`, 
+        icon: TrendingUp, 
+        color: salesChange >= 0 ? "text-emerald-600" : "text-red-600",
+        rawValue: totalSales
+      },
+      { 
+        title: "Total Purchases", 
+        value: `₹${(totalSales * 0.7).toLocaleString()}`, 
+        change: "70% of sales", 
+        icon: TrendingDown, 
+        color: "text-blue-600",
+        rawValue: totalSales * 0.7
+      },
+      { 
+        title: "Net Profit", 
+        value: `₹${totalProfit.toLocaleString()}`, 
+        change: `${profitMargin.toFixed(1)}% profit margin`, 
+        icon: DollarSign, 
+        color: "text-green-600",
+        rawValue: totalProfit
+      },
+      { 
+        title: "GST Collected", 
+        value: `₹${totalGST.toLocaleString()}`, 
+        change: "This period", 
+        icon: ShieldCheck, 
+        color: "text-indigo-600",
+        rawValue: totalGST
+      },
+    ] as MetricData[];
+  }, [filteredData]);
+
+  return {
+    salesData: filteredData.salesData,
+    ledgerData: filteredData.ledgerData,
+    gstData: filteredData.gstData,
+    metrics,
+  };
+}
+
 export default function SimpleReportsPage() {
   const [isVisible, setIsVisible] = useState(false)
 
@@ -36,6 +176,9 @@ export default function SimpleReportsPage() {
   const [toDate, setToDate] = useState<string>("2024-11-30")
   const [party, setParty] = useState<string>("all")
 
+  // Get reactive filtered data
+  const { salesData, ledgerData, gstData, metrics } = useReportsData(reportType, fromDate, toDate, party)
+
   // Dynamic recent reports
   const [recentReports, setRecentReports] = useState<RecentReport[]>([
     { id: "r1", title: "Sales Report - November 2024", date: "2024-12-01", formats: ["PDF", "Excel"], size: "2.5 MB" },
@@ -44,7 +187,40 @@ export default function SimpleReportsPage() {
     { id: "r4", title: "Customer Ledger - November 2024", date: "2024-11-10", formats: ["Excel"], size: "2.1 MB" },
   ])
 
+  // Interactive chart states
+  const [barHover, setBarHover] = useState<number | null>(null)
+  const [pieTooltip, setPieTooltip] = useState<{ show: boolean; x: number; y: number; text: string }>({
+    show: false, x: 0, y: 0, text: ""
+  })
+
   useEffect(() => setIsVisible(true), [])
+
+  // Loading state for data updates
+  const [isDataLoading, setIsDataLoading] = useState(false);
+
+  // Update visualizations when filters change with loading state
+  useEffect(() => {
+    setIsDataLoading(true);
+    
+    // Simulate data loading delay (in real app, this would be API call)
+    const timer = setTimeout(() => {
+      setIsDataLoading(false);
+    }, 300);
+
+    console.log('Filters updated:', { reportType, fromDate, toDate, party });
+    console.log('Data updated:', { 
+      salesCount: salesData.length, 
+      ledgerCount: ledgerData.length,
+      metricsCount: metrics.length 
+    });
+
+    return () => clearTimeout(timer);
+  }, [reportType, fromDate, toDate, party, salesData.length, ledgerData.length, metrics.length])
+
+  // Validate date range
+  const dateRangeValid = useMemo(() => {
+    return new Date(fromDate) <= new Date(toDate);
+  }, [fromDate, toDate])
 
   // Actions
   const handleExport = (name: string, kind: "CSV" | "PDF" | "XLSX" = "CSV") => {
@@ -67,7 +243,7 @@ export default function SimpleReportsPage() {
 
   const printPage = () => window.print()
 
-  const handleGenerate = () => {
+  const handleGenerate = useCallback(() => {
     const map: Record<string, string> = {
       sales: "Sales Report",
       purchases: "Purchase / ITC Report",
@@ -81,31 +257,37 @@ export default function SimpleReportsPage() {
       expenses: "Expense Summary",
       loans: "Loan Account Statement",
     }
-    const title = `${map[reportType]} - ${new Date(fromDate).toLocaleString("en-IN", { month: "long", year: "numeric" })}`
-    const id = `r${Date.now()}`
-    setRecentReports(prev => [{ id, title, date: new Date().toISOString().slice(0, 10), formats: ["PDF", "Excel"], size: "~1.2 MB" }, ...prev])
-  }
+    
+    const fromDateObj = new Date(fromDate);
+    const toDateObj = new Date(toDate);
+    const dateRange = fromDateObj.toLocaleString("en-IN", { month: "long", year: "numeric" }) + 
+      (fromDateObj.getMonth() !== toDateObj.getMonth() ? ` - ${toDateObj.toLocaleString("en-IN", { month: "long", year: "numeric" })}` : "");
+    
+    const title = `${map[reportType]} - ${dateRange}${party !== "all" ? ` (${party})` : ""}`;
+    const id = `r${Date.now()}`;
+    const estimatedSize = salesData.length * 0.3 + ledgerData.length * 0.2; // Dynamic size based on data
+    
+    setRecentReports(prev => [{ 
+      id, 
+      title, 
+      date: new Date().toISOString().slice(0, 10), 
+      formats: ["PDF", "Excel"], 
+      size: `~${estimatedSize.toFixed(1)} MB` 
+    }, ...prev.slice(0, 9)]); // Keep only latest 10 reports
+  }, [reportType, fromDate, toDate, party, salesData.length, ledgerData.length])
 
-  // Mock metrics (could be computed from real data)
-  const metrics = [
-    { title: "Total Sales", value: "₹5,70,000", change: "+12.5% from last month", icon: TrendingUp, color: "text-emerald-600" },
-    { title: "Total Purchases", value: "₹3,85,000", change: "-8.2% from last month", icon: TrendingDown, color: "text-red-600" },
-    { title: "Net Profit", value: "₹85,500", change: "15% profit margin", icon: DollarSign, color: "text-blue-600" },
-    { title: "GST Collected", value: "₹1,20,000", change: "This month", icon: ShieldCheck, color: "text-indigo-600" },
-  ]
-
-  const ledgerRows = [
-    { party: "ABC Enterprises", opening: "₹25,000", sales: "₹1,25,000", received: "₹1,00,000", closing: "₹50,000", status: "Outstanding" },
-    { party: "XYZ Corporation", opening: "₹15,000", sales: "₹85,000", received: "₹90,000", closing: "₹10,000", status: "Outstanding" },
-    { party: "PQR Industries", opening: "₹30,000", sales: "₹95,000", received: "₹80,000", closing: "₹45,000", status: "Outstanding" },
-  ]
-
-  // Interactive charts data + tooltip state
-  const months = ["Aug", "Sep", "Oct", "Nov", "Dec"]
-  const sales = [500000, 680000, 610000, 550000, 480000]
-  const profit = [82000, 91000, 88000, 82500, 83000]
-  const target = [600000, 650000, 600000, 580000, 520000]
-
+  // Calculate pie chart data with proper percentages
+  const pieData = useMemo(() => {
+    const total = gstData.reduce((sum, item) => sum + item.amount, 0);
+    return gstData.map(item => ({
+      label: item.label,
+      value: total > 0 ? Math.round((item.amount / total) * 100) : 0,
+      color: item.color,
+      amount: item.amount
+    }));
+  }, [gstData]);
+  
+  const totalPie = pieData.reduce((s, d) => s + d.value, 0);
   // Prepare optimized chart data
   const chartData = useMemo(() => 
     months.map((month, i) => ({
@@ -164,28 +346,83 @@ export default function SimpleReportsPage() {
           </div>
         </div>
 
-        {/* Metric cards */}
+        {/* Metric cards with loading states */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           {metrics.map((m) => (
-            <Card key={m.title} className="bg-white/90 border-0 shadow-lg rounded-2xl">
+            <Card key={m.title} className="bg-white/90 border-0 shadow-lg rounded-2xl relative overflow-hidden">
+              {isDataLoading && (
+                <div className="absolute inset-0 bg-white/70 flex items-center justify-center z-10">
+                  <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+                </div>
+              )}
               <CardContent className="p-5">
                 <div className="flex items-start justify-between">
                   <div>
                     <p className="text-sm text-gray-600">{m.title}</p>
-                    <p className={`text-2xl font-bold ${m.color}`}>{m.value}</p>
+                    <p className={`text-2xl font-bold transition-colors ${m.color}`}>{m.value}</p>
                     <p className="text-xs text-gray-500 mt-1">{m.change}</p>
                   </div>
-                  <m.icon className={`w-5 h-5 ${m.color} opacity-80`} />
+                  <m.icon className={`w-5 h-5 ${m.color} opacity-80 transition-all`} />
                 </div>
               </CardContent>
             </Card>
           ))}
         </div>
 
+        {/* Filter Status Indicator */}
+        {(fromDate !== "2024-11-01" || toDate !== "2024-11-30" || party !== "all" || reportType !== "sales") && (
+          <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 mb-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Filter className="w-4 h-4 text-blue-600" />
+                <span className="text-sm text-blue-700 font-medium">Active Filters:</span>
+                <div className="flex gap-2">
+                  {reportType !== "sales" && (
+                    <span className="px-2 py-1 bg-blue-100 text-blue-700 text-xs rounded-full">
+                      Type: {reportType}
+                    </span>
+                  )}
+                  {(fromDate !== "2024-11-01" || toDate !== "2024-11-30") && (
+                    <span className="px-2 py-1 bg-blue-100 text-blue-700 text-xs rounded-full">
+                      Period: {new Date(fromDate).toLocaleDateString()} - {new Date(toDate).toLocaleDateString()}
+                    </span>
+                  )}
+                  {party !== "all" && (
+                    <span className="px-2 py-1 bg-blue-100 text-blue-700 text-xs rounded-full">
+                      Party: {party}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <Button 
+                variant="outline" 
+                size="sm" 
+                onClick={() => {
+                  setReportType("sales");
+                  setFromDate("2024-11-01");
+                  setToDate("2024-11-30");
+                  setParty("all");
+                }}
+                className="text-blue-600 hover:bg-blue-50"
+              >
+                Clear All
+              </Button>
+            </div>
+            <div className="mt-2 text-xs text-blue-600">
+              Showing {salesData.length} periods, {ledgerData.length} parties
+            </div>
+          </div>
+        )}
+
         {/* Generate Report */}
         <Card className="bg-white/90 border-0 shadow-lg rounded-2xl">
           <CardHeader className="pb-2">
-            <CardTitle className="text-xl text-gray-900">Generate Report</CardTitle>
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-xl text-gray-900">Generate Report</CardTitle>
+              <div className="text-xs text-gray-500">
+                Last updated: {new Date().toLocaleTimeString()}
+              </div>
+            </div>
           </CardHeader>
           <CardContent className="grid grid-cols-1 md:grid-cols-12 gap-4">
             <div className="md:col-span-3">
@@ -209,11 +446,28 @@ export default function SimpleReportsPage() {
             </div>
             <div className="md:col-span-2">
               <p className="text-xs text-gray-500 mb-1">From Date</p>
-              <Input className="h-11 rounded-xl" type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} />
+              <Input 
+                className={`h-11 rounded-xl transition-colors ${
+                  !dateRangeValid ? 'border-red-300 focus:border-red-500 focus:ring-red-500' : ''
+                }`} 
+                type="date" 
+                value={fromDate} 
+                onChange={e => setFromDate(e.target.value)} 
+              />
             </div>
             <div className="md:col-span-2">
               <p className="text-xs text-gray-500 mb-1">To Date</p>
-              <Input className="h-11 rounded-xl" type="date" value={toDate} onChange={e => setToDate(e.target.value)} />
+              <Input 
+                className={`h-11 rounded-xl transition-colors ${
+                  !dateRangeValid ? 'border-red-300 focus:border-red-500 focus:ring-red-500' : ''
+                }`} 
+                type="date" 
+                value={toDate} 
+                onChange={e => setToDate(e.target.value)} 
+              />
+              {!dateRangeValid && (
+                <p className="text-xs text-red-600 mt-1">To date must be after from date</p>
+              )}
             </div>
             <div className="md:col-span-3">
               <p className="text-xs text-gray-500 mb-1">Party (Optional)</p>
@@ -228,8 +482,21 @@ export default function SimpleReportsPage() {
               </Select>
             </div>
             <div className="md:col-span-2 flex items-end">
-              <Button className="w-full h-11 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600" onClick={handleGenerate}>
-                <BarChart3 className="w-4 h-4 mr-2" /> Generate
+              <Button 
+                className="w-full h-11 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 disabled:opacity-50 disabled:cursor-not-allowed transition-all" 
+                onClick={handleGenerate}
+                disabled={!dateRangeValid || isDataLoading}
+              >
+                {isDataLoading ? (
+                  <>
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2"></div>
+                    Updating...
+                  </>
+                ) : (
+                  <>
+                    <BarChart3 className="w-4 h-4 mr-2" /> Generate
+                  </>
+                )}
               </Button>
             </div>
           </CardContent>
@@ -258,6 +525,146 @@ export default function SimpleReportsPage() {
             />
           </Suspense>
 
+                <div className={`ml-10 h-56 grid items-end gap-6 ${salesData.length === 0 ? 'grid-cols-1' : `grid-cols-${Math.min(salesData.length, 5)}`}`}>
+                  {salesData.length === 0 ? (
+                    <div className="flex items-center justify-center h-40 text-gray-500 text-sm">
+                      No data available for selected filters
+                    </div>
+                  ) : (
+                    salesData.map((item, i) => {
+                      const maxSales = Math.max(...salesData.map(d => d.sales));
+                      const maxProfit = Math.max(...salesData.map(d => d.profit));
+                      const maxTarget = Math.max(...salesData.map(d => d.target));
+                      
+                      const salesPct = Math.min(1, item.sales / maxSales);
+                      const profitPct = Math.min(1, item.profit / maxProfit);
+                      const targetPct = Math.min(1, item.target / maxTarget);
+                      
+                      return (
+                        <div
+                          key={`${item.month}-${i}`}
+                          className="relative space-y-1"
+                          onMouseEnter={() => setBarHover(i)}
+                          onMouseLeave={() => setBarHover(null)}
+                        >
+                          <div className="h-40 w-full bg-gray-100 rounded-md flex items-end p-1 gap-1">
+                            {/* sales bar */}
+                            <div 
+                              className="w-1/3 bg-blue-500 rounded transition-all duration-300" 
+                              style={{ height: `${salesPct * 100}%` }} 
+                            />
+                            {/* profit bar */}
+                            <div 
+                              className="w-1/3 bg-emerald-500 rounded transition-all duration-300" 
+                              style={{ height: `${profitPct * 100}%` }} 
+                            />
+                            {/* target bar */}
+                            <div 
+                              className="w-1/3 bg-gray-400/70 rounded transition-all duration-300" 
+                              style={{ height: `${targetPct * 100}%` }} 
+                            />
+                          </div>
+                          <p className="text-xs text-center text-gray-600">{item.month}</p>
+
+                          {/* Enhanced Tooltip */}
+                          {barHover === i && (
+                            <div className="absolute -top-2 left-1/2 -translate-x-1/2 -translate-y-full bg-white border border-gray-200 shadow-lg rounded-md px-3 py-2 text-xs z-10">
+                              <div className="font-semibold text-gray-900">{item.month}</div>
+                              <div className="text-blue-600">Sales: ₹{item.sales.toLocaleString()}</div>
+                              <div className="text-emerald-600">Profit: ₹{item.profit.toLocaleString()}</div>
+                              <div className="text-gray-600">Target: ₹{item.target.toLocaleString()}</div>
+                              <div className="text-xs text-gray-500 mt-1">
+                                {((item.profit / item.sales) * 100).toFixed(1)}% margin
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })
+                  )}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* GST Collection Breakdown (interactive pie) */}
+          <Card className="bg-white/90 border-0 shadow-lg rounded-2xl">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-lg text-gray-900 flex items-center gap-2">
+                <ChartPie className="w-5 h-5 text-indigo-600" /> GST Collection Breakdown
+              </CardTitle>
+              <p className="text-xs text-gray-500">Tax collection by type</p>
+            </CardHeader>
+            <CardContent>
+              <div className="relative flex items-center justify-center h-56">
+                <svg
+                  width="260"
+                  height="220"
+                  viewBox="0 0 260 220"
+                  onMouseLeave={() => setPieTooltip({ show: false, x: 0, y: 0, text: "" })}
+                  className="overflow-visible"
+                >
+                  {/* Draw slices */}
+                  {(() => {
+                    let startAngle = -Math.PI / 2 // start at top
+                    const cx = 130, cy = 110, r = 70
+                    return pieData.map((d, idx) => {
+                      const angle = (d.value / totalPie) * Math.PI * 2
+                      const endAngle = startAngle + angle
+                      const largeArc = angle > Math.PI ? 1 : 0
+                      const x1 = cx + r * Math.cos(startAngle)
+                      const y1 = cy + r * Math.sin(startAngle)
+                      const x2 = cx + r * Math.cos(endAngle)
+                      const y2 = cy + r * Math.sin(endAngle)
+
+                      const path = `M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${largeArc} 1 ${x2} ${y2} Z`
+                      const mid = startAngle + angle / 2
+                      const lx = cx + (r + 16) * Math.cos(mid)
+                      const ly = cy + (r + 16) * Math.sin(mid)
+
+                      const thisStart = startAngle
+                      startAngle = endAngle
+
+                      return (
+                        <g key={idx}>
+                          <path
+                            d={path}
+                            fill={d.color}
+                            className="cursor-pointer transition-opacity hover:opacity-80"
+                            onMouseMove={(e) => {
+                              const { offsetX, offsetY } = e.nativeEvent as any
+                              setPieTooltip({ 
+                                show: true, 
+                                x: offsetX + 12, 
+                                y: offsetY - 12, 
+                                text: `${d.label}: ${d.value}% (₹${d.amount?.toLocaleString() || 0})` 
+                              })
+                            }}
+                          />
+                          {/* percentage labels around the pie, matching screenshot */}
+                          <text x={lx} y={ly} fontSize="11" textAnchor="middle" alignmentBaseline="middle" fill={d.color}>
+                            {idx} {d.value}%
+                          </text>
+                        </g>
+                      )
+                    })
+                  })()}
+                  {/* inner circle to create donut look (optional) */}
+                  <circle cx="130" cy="110" r="35" fill="white"></circle>
+                </svg>
+
+                {/* Tooltip */}
+                {pieTooltip.show && (
+                  <div
+                    className="pointer-events-none absolute bg-white border border-gray-200 text-xs rounded-md shadow px-2 py-1"
+                    style={{ left: pieTooltip.x, top: pieTooltip.y }}
+                  >
+                    {pieTooltip.text}
+                  </div>
+                )}
+              </div>
+            </CardContent>
+          </Card>
           {/* GST Collection Breakdown - Optimized */}
           <Suspense fallback={
             <Card className="bg-white/90 border-0 shadow-lg rounded-2xl">
@@ -308,18 +715,34 @@ export default function SimpleReportsPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {ledgerRows.map((r) => (
-                    <TableRow key={r.party} className="hover:bg-gray-50">
-                      <TableCell>{r.party}</TableCell>
-                      <TableCell>{r.opening}</TableCell>
-                      <TableCell>{r.sales}</TableCell>
-                      <TableCell>{r.received}</TableCell>
-                      <TableCell>{r.closing}</TableCell>
-                      <TableCell>
-                        <span className="px-2 py-1 rounded-full text-xs bg-gray-100 text-gray-700 border border-gray-200">Outstanding</span>
+                  {ledgerData.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={6} className="text-center py-8 text-gray-500">
+                        No data available for selected filters
                       </TableCell>
                     </TableRow>
-                  ))}
+                  ) : (
+                    ledgerData.map((r) => (
+                      <TableRow key={r.party} className="hover:bg-gray-50 transition-colors">
+                        <TableCell className="font-medium">{r.party}</TableCell>
+                        <TableCell>₹{r.opening.toLocaleString()}</TableCell>
+                        <TableCell>₹{r.sales.toLocaleString()}</TableCell>
+                        <TableCell>₹{r.received.toLocaleString()}</TableCell>
+                        <TableCell className={r.closing > 0 ? "text-red-600 font-semibold" : "text-green-600"}>
+                          ₹{r.closing.toLocaleString()}
+                        </TableCell>
+                        <TableCell>
+                          <span className={`px-2 py-1 rounded-full text-xs border ${
+                            r.closing > 0 
+                              ? 'bg-red-50 text-red-700 border-red-200' 
+                              : 'bg-green-50 text-green-700 border-green-200'
+                          }`}>
+                            {r.closing > 0 ? 'Outstanding' : 'Settled'}
+                          </span>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
                 </TableBody>
               </Table>
             </div>
