@@ -150,22 +150,71 @@
   }
 }
 
-/* Custom scrollbar */
+/* Enhanced custom scrollbar for responsive tables */
 ::-webkit-scrollbar {
   width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #f1f1f1;
+  background: #f1f5f9;
+  border-radius: 6px;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #c1c1c1;
-  border-radius: 3px;
+  background: linear-gradient(135deg, #cbd5e1, #94a3b8);
+  border-radius: 6px;
+  transition: all 0.2s ease;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #a8a8a8;
+  background: linear-gradient(135deg, #94a3b8, #64748b);
+}
+
+::-webkit-scrollbar-corner {
+  background: #f1f5f9;
+}
+
+/* Firefox scrollbar support */
+html {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 #f1f5f9;
+}
+
+/* Responsive table utilities */
+.table-scroll-shadow {
+  background-image: 
+    linear-gradient(to right, white, white),
+    linear-gradient(to right, white, white),
+    linear-gradient(to right, rgba(0,0,0,.15), rgba(255,255,255,0)),
+    linear-gradient(to left, rgba(0,0,0,.15), rgba(255,255,255,0));
+  background-position: left center, right center, left center, right center;
+  background-repeat: no-repeat;
+  background-color: white;
+  background-size: 20px 100%, 20px 100%, 10px 100%, 10px 100%;
+  background-attachment: local, local, scroll, scroll;
+}
+
+/* Mobile table improvements */
+@media (max-width: 768px) {
+  .mobile-table-spacing {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+  
+  .mobile-text-size {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+  
+  .mobile-compact-cell {
+    padding: 0.5rem;
+  }
+  
+  .mobile-action-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 /* Performance Optimization Animation classes */
